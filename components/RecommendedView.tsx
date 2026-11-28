@@ -95,6 +95,7 @@ export async function RecommendedView() {
         <span>Recommended</span>
         <nav>
           <a href="/front">front page</a>
+          <a href="/aws">aws news</a>
           <a href="/unread">unread</a>
           <a href="/sources">sources</a>
           <a href="/saved">saved</a>

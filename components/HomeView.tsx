@@ -87,6 +87,7 @@ export async function HomeView({ unreadOnly }: { unreadOnly: boolean }) {
         <nav>
           <a href="/">recommended</a>
           <a href={unreadOnly ? '/front' : '/unread'}>{unreadOnly ? 'show all' : 'unread'}</a>
+          <a href="/aws">aws news</a>
           <a href="/sources">sources</a>
           <a href="/saved">saved</a>
           <a href="/noteorg">notes</a>

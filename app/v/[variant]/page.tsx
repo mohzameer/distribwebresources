@@ -3,7 +3,7 @@ import { VariantNav, VARIANT_SLUGS, variantMeta } from '../../../components/Vari
 import { Digest } from '../../../components/variants/Digest';
 import { Cards } from '../../../components/variants/Cards';
 import { Compact } from '../../../components/variants/Compact';
-import { Timeline, type DayGroup } from '../../../components/variants/Timeline';
+import { Timeline, groupByDay } from '../../../components/variants/Timeline';
 import { buildLanes, getWindow, type Item } from '../../../src/lanes';
 import { SCORING } from '../../../config/scoring';
 import { toView } from '../../../src/view';
@@ -26,25 +26,6 @@ function capPerSource(items: Item[], fallback = 3): Item[] {
     out.push(i);
   }
   return out;
-}
-
-function groupByDay(items: Item[], now: number): DayGroup[] {
-  const fmt = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
-  const today = new Date(now).toDateString();
-  const yesterday = new Date(now - 86_400_000).toDateString();
-  const groups = new Map<string, DayGroup>();
-
-  for (const item of items) {
-    const key = item.publishedAt.toDateString();
-    const label = key === today ? 'Today' : key === yesterday ? 'Yesterday' : fmt.format(item.publishedAt);
-    let g = groups.get(key);
-    if (!g) {
-      g = { label, items: [] };
-      groups.set(key, g);
-    }
-    g.items.push(toView(item, now));
-  }
-  return [...groups.values()].slice(0, 7);
 }
 
 export default async function VariantPage({ params }: { params: Promise<{ variant: string }> }) {
@@ -85,7 +66,7 @@ export default async function VariantPage({ params }: { params: Promise<{ varian
       [...items].sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime()),
       6,
     );
-    body = <Timeline days={groupByDay(chronological, now)} />;
+    body = <Timeline days={groupByDay(chronological, now, 7)} />;
   }
 
   return (
