@@ -3,13 +3,14 @@ import { awsFeeds } from './aws';
 import { devopsFeeds } from './devops';
 import { distsysFeeds } from './distsys';
 import { engblogFeeds } from './engblogs';
+import { widerFeeds } from './wider';
 import { communityFeeds } from './community';
 
 /**
  * Aggregators come last on purpose: see the note in community.ts about HN merging into
  * canonical articles rather than duplicating them.
  */
-const raw = [...awsFeeds, ...devopsFeeds, ...distsysFeeds, ...engblogFeeds, ...communityFeeds];
+const raw = [...awsFeeds, ...devopsFeeds, ...distsysFeeds, ...engblogFeeds, ...widerFeeds, ...communityFeeds];
 
 export const FEEDS: Feed[] = raw.map((f, i) => {
   const parsed = FeedSchema.safeParse(f);

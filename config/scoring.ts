@@ -9,24 +9,52 @@
  *   renderScore = base_score * max(floor, 2 ** (-ageHours / halfLife[topic]))
  */
 
-export type Topic = 'aws' | 'devops' | 'distsys' | 'engblogs' | 'community';
+export type Topic =
+  | 'aws' | 'devops' | 'distsys' | 'engblogs'
+  | 'ideas' | 'science' | 'progress'
+  | 'community';
+
+/** The lanes the keyword and noise rules were written for. */
+export const TECH_TOPICS = ['devops', 'distsys', 'aws', 'engblogs', 'community'] as const satisfies readonly Topic[];
+/** Essays, science and big-picture writing: feeds in config/feeds/wider.ts. */
+export const WIDER_TOPICS = ['ideas', 'science', 'progress'] as const satisfies readonly Topic[];
+
+export function isWider(topic: string): boolean {
+  return (WIDER_TOPICS as readonly string[]).includes(topic);
+}
 
 /**
  * Lane order on the page, in the order the topics were asked for. Reorder this one line to
  * change the page. Community is last deliberately: it is the least targeted lane.
  */
-export const TOPICS: readonly Topic[] = ['devops', 'distsys', 'aws', 'engblogs', 'community'];
+export const TOPICS = [
+  'devops', 'distsys', 'aws', 'engblogs', 'ideas', 'science', 'progress', 'community',
+] as const satisfies readonly Topic[];
 
 export const TOPIC_LABELS: Record<Topic, string> = {
   aws: 'AWS',
   devops: 'DevOps & Cloud Native',
   distsys: 'Distributed Systems',
   engblogs: 'Engineering Blogs',
+  ideas: 'Essays & Ideas',
+  science: 'Science',
+  progress: 'Progress & Big Picture',
   community: 'Community',
 };
 
 type KeywordRule = { re: RegExp; w: number; topics: readonly (Topic | '*')[] };
-type NoiseRule = { re: RegExp; w?: number; drop?: true; why: string };
+type NoiseRule = {
+  re: RegExp;
+  w?: number;
+  drop?: true;
+  why: string;
+  /**
+   * Lanes the rule applies to; every lane when absent. Several patterns are vendor-blog
+   * giveaways but ordinary English elsewhere: "partner" in an essay is usually a spouse,
+   * and two such words would be enough to delete it.
+   */
+  topics?: readonly Topic[];
+};
 
 export const SCORING = {
   /** Bump when weights change; stored on each row so you can tell old scores from new. */
@@ -42,6 +70,11 @@ export const SCORING = {
     devops: 60,
     distsys: 120,
     engblogs: 144,
+    // Essays do not go stale in a day, but these lanes score almost flat, so recency is
+    // most of what orders them.
+    ideas: 120,
+    science: 144,
+    progress: 168,
     community: 24,
   } as Record<Topic, number>,
 
@@ -132,23 +165,23 @@ export const SCORING = {
     { re: /\b(?:webinar|register now|join us (?:for|at)|save the date|watch the replay|on.demand session)\b/i, drop: true, why: 'marketing' },
     { re: /\[sponsored\]|\bsponsored (?:post|content)\b/i, drop: true, why: 'sponsored' },
     // Pre-release churn from GitHub release feeds: 3 of the 4 newest k8s entries were these.
-    { re: /-(?:alpha|beta|rc|pre)[.\d]*$/i, drop: true, why: 'prerelease' },
-    { re: /\bnightly\b|\bsnapshot build\b/i, drop: true, why: 'prerelease' },
+    { re: /-(?:alpha|beta|rc|pre)[.\d]*$/i, drop: true, why: 'prerelease', topics: TECH_TOPICS },
+    { re: /\bnightly\b|\bsnapshot build\b/i, drop: true, why: 'prerelease', topics: TECH_TOPICS },
 
     // ===== soft penalties =====
     { re: /\b(?:we(?:'re| are) hiring|join our team|now hiring|open roles?)\b/i, w: -6, why: 'hiring' },
     { re: /\bAsk HN:/i, w: -4, why: 'ask-hn' },
-    { re: /\b(?:partner|marketplace|competency|certification|training course)\b/i, w: -3, why: 'partner' },
+    { re: /\b(?:partner|marketplace|competency|certification|training course)\b/i, w: -3, why: 'partner', topics: TECH_TOPICS },
     // A numbered issue is the giveaway for a newsletter, and newsletters score well for the
     // wrong reason: they mention every term in the field, and their masthead is read as
     // topic. "SRE Weekly Issue #542" earned +6 purely because "SRE" is in the title.
-    { re: /\b(?:roundup|week in review|this week in|weekly digest|(?:newsletter|issue|edition) #?\d+)\b/i, w: -3, why: 'roundup' },
+    { re: /\b(?:roundup|week in review|this week in|weekly digest|weekly links|(?:newsletter|issue|edition) #?\d+)\b/i, w: -3, why: 'roundup' },
     // Community/event write-ups match "here's what we learned" and were topping the DevOps
     // lane ahead of actual engineering content.
-    { re: /\b(?:meetup|conference recap|kubecon|re:invent) recap\b|\b(?:community|sustainability|diversity) (?:month|day|week)\b|\bwe organi[sz]ed\b/i, w: -10, why: 'event-recap' },
+    { re: /\b(?:meetup|conference recap|kubecon|re:invent) recap\b|\b(?:community|sustainability|diversity) (?:month|day|week)\b|\bwe organi[sz]ed\b/i, w: -10, why: 'event-recap', topics: TECH_TOPICS },
     { re: /\bShow HN:/i, w: -2, why: 'show-hn' },
-    { re: /\b(?:price reduction|new pricing|price cut)\b/i, w: -2, why: 'pricing' },
-    { re: /\b(?:happy new year|year in review|holiday)\b/i, w: -2, why: 'seasonal' },
+    { re: /\b(?:price reduction|new pricing|price cut)\b/i, w: -2, why: 'pricing', topics: TECH_TOPICS },
+    { re: /\b(?:happy new year|year in review|holiday)\b/i, w: -2, why: 'seasonal', topics: TECH_TOPICS },
   ] as readonly NoiseRule[],
 
   /**
@@ -176,6 +209,9 @@ export const SCORING = {
     // the page. The roundup noise rule cancels half of that; this cancels the rest without
     // dropping a feed you did choose to subscribe to.
     'sreweekly': -3,
+    // Noema's feed carries no summaries, which costs every item a point. Its lane scores
+    // flat, so that one point would keep it off the page for good.
+    'noema': 1,
     // Slashdot is broad consumer-tech news rather than engineering writing, so almost
     // nothing on it matches a topic keyword and it would otherwise sit level with
     // genuinely on-topic sources. The lane cap and the 24h community half-life do the

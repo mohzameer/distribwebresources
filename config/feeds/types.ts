@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Topic } from '../scoring';
+import { TOPICS, type Topic } from '../scoring';
 
 /**
  * Feed definitions live in git, not the database, because BOTH processes need them: the
@@ -14,7 +14,7 @@ export const FeedSchema = z.object({
   /** Stable; never reuse an id for a different source. */
   id: z.string().min(1).regex(/^[a-z0-9-]+$/),
   name: z.string().min(1),
-  topic: z.enum(['aws', 'devops', 'distsys', 'engblogs', 'community']),
+  topic: z.enum(TOPICS),
   url: z.string().url(),
   homepage: z.string().url(),
   kind: z.enum(['feed', 'arxiv', 'hn', 'gh-releases']).default('feed'),

@@ -9,11 +9,14 @@ export function ItemActions({
   read: initialRead,
   saved: initialSaved,
   compact = false,
+  onChange,
 }: {
   id: string;
   read: boolean;
   saved: boolean;
   compact?: boolean;
+  /** Told once the change is stored, for parents that hold items in client state. */
+  onChange?: (change: { read?: boolean; saved?: boolean }) => void;
 }) {
   const [, startTransition] = useTransition();
   const [read, setRead] = useOptimistic(initialRead);
@@ -30,6 +33,7 @@ export function ItemActions({
           startTransition(async () => {
             setSaved(!saved);
             await toggleSaved(id, !saved);
+            onChange?.({ saved: !saved });
           })
         }
       >
@@ -44,6 +48,7 @@ export function ItemActions({
           startTransition(async () => {
             setRead(!read);
             await toggleRead(id, !read);
+            onChange?.({ read: !read });
           })
         }
       >
@@ -59,17 +64,20 @@ export function OpenLink({
   url,
   read,
   className,
+  onRead,
   children,
 }: {
   id: string;
   url: string;
   read: boolean;
   className?: string;
+  onRead?: () => void;
   children: React.ReactNode;
 }) {
   const [, startTransition] = useTransition();
   const open = () => {
     if (read) return;
+    onRead?.();
     startTransition(() => {
       void toggleRead(id, true);
     });

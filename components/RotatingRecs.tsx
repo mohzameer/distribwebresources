@@ -3,22 +3,37 @@
 import { useState } from 'react';
 import { ItemActions, OpenLink } from './ItemActions';
 import { SourceLink } from './SourceLink';
-import { TOPIC_LABELS, type Topic } from '../config/scoring';
+import { TOPIC_LABELS, isWider, type Topic } from '../config/scoring';
 import { RECOMMEND } from '../config/recommend';
-import type { RecView } from './variants/ForYou';
+import type { RecView, SeatView } from './variants/ForYou';
+
+type Marks = { read?: boolean; saved?: boolean };
 
 /**
- * The lead story and the ranked column, with a rotate button on every row.
+ * The spare to swap in for a row: the same flavour if there is one, otherwise the same
+ * side of the engineering / everything-else divide, so rotating does not unmix the page.
+ */
+function spareFor(outgoing: SeatView, queue: SeatView[]): SeatView | undefined {
+  const wider = isWider(outgoing.item.topic);
+  return (
+    queue.find((spare) => spare.flavour === outgoing.flavour) ??
+    queue.find((spare) => isWider(spare.item.topic) === wider) ??
+    queue[0]
+  );
+}
+
+/**
+ * The lead story and the ranked column: a refresh button that deals a whole new mix, and a
+ * rotate button on every row that swaps just that one.
  *
- * Rotation is entirely client-side. The spares were chosen during the same render that
- * produced the visible rows, by the same diversity pass, and shipped with the page -- so
- * a swap is instant and costs no query. That matters more here than it looks: this page
- * is served from the ISR cache precisely so a view touches Postgres zero times, and
- * Neon's free compute auto-suspends when idle. A server action per click would wake the
- * database every time and throw that away.
+ * Both are entirely client-side. Every mix and every spare was chosen during the same
+ * render and shipped with the page -- so a swap is instant and costs no query. That matters
+ * more here than it looks: this page is served from the ISR cache precisely so a view
+ * touches Postgres zero times, and Neon's free compute auto-suspends when idle. A server
+ * action per click would wake the database every time and throw that away.
  *
- * A rotated-out row goes to the back of the queue rather than being discarded, so
- * rotating never loses an article and a long enough session comes back round.
+ * Nothing is lost by either button. Refreshing steps round a loop, each mix keeps the rows
+ * rotated into it, and a rotated-out row goes to the back of the queue of spares.
  *
  * The ranking breaks over two blocks. The first `columnPicks` sit in the narrow column
  * beside the lead, which is all the room the lead's height gives; the rest continue
@@ -26,42 +41,51 @@ import type { RecView } from './variants/ForYou';
  * purely where the page runs out of column.
  */
 export function RotatingRecs({
-  lead: initialLead,
-  picks: initialPicks,
+  mixes: initialMixes,
   bench,
 }: {
-  lead: RecView | null;
-  picks: RecView[];
-  bench: RecView[];
+  mixes: SeatView[][];
+  bench: SeatView[];
 }) {
-  const [lead, setLead] = useState(initialLead);
-  const [picks, setPicks] = useState(initialPicks);
+  const [mixes, setMixes] = useState(initialMixes);
+  const [current, setCurrent] = useState(0);
   const [queue, setQueue] = useState(bench);
-  /** Slots rotated at least once, so only those animate -- not the whole page on load. */
+  /** Articles swapped in by hand, so only those animate -- not the whole page on load. */
   const [spun, setSpun] = useState<string[]>([]);
+  /** After a refresh every row is new, so every row animates. */
+  const [refreshed, setRefreshed] = useState(false);
+  /**
+   * Reads and saves made since the page loaded. The mixes live in state, so without this a
+   * row would forget them as soon as a refresh unmounted it.
+   */
+  const [marks, setMarks] = useState<Record<string, Marks>>({});
   const exhausted = queue.length === 0;
 
-  const markSpun = (slot: string) =>
-    setSpun((prev) => (prev.includes(slot) ? prev : [...prev, slot]));
+  const mark = (id: string, change: Marks) =>
+    setMarks((prev) => ({ ...prev, [id]: { ...prev[id], ...change } }));
 
-  const rotateLead = () => {
-    if (!lead || queue.length === 0) return;
-    const [next, ...rest] = queue;
-    if (!next) return;
-    setLead(next);
-    setQueue([...rest, lead]);
-    markSpun('lead');
+  const refresh = () => {
+    setCurrent((current + 1) % mixes.length);
+    setRefreshed(true);
   };
 
-  const rotatePick = (index: number) => {
-    const outgoing = picks[index];
-    if (!outgoing || queue.length === 0) return;
-    const [next, ...rest] = queue;
+  const rotate = (row: number) => {
+    const outgoing = mixes[current]?.[row];
+    const next = outgoing && spareFor(outgoing, queue);
     if (!next) return;
-    setPicks((prev) => prev.map((rec, i) => (i === index ? next : rec)));
-    setQueue([...rest, outgoing]);
-    markSpun(String(index));
+    setMixes(
+      mixes.map((mix, m) => (m === current ? mix.map((rec, i) => (i === row ? next : rec)) : mix)),
+    );
+    setQueue([...queue.filter((spare) => spare !== next), outgoing]);
+    setSpun([...spun, next.item.id]);
   };
+
+  const rows = (mixes[current] ?? []).map((rec) => ({
+    ...rec,
+    item: { ...rec.item, ...marks[rec.item.id] },
+  }));
+  const [lead, ...picks] = rows;
+  const swapped = (id: string) => refreshed || spun.includes(id);
 
   if (!lead) {
     return (
@@ -71,24 +95,42 @@ export function RotatingRecs({
     );
   }
 
+  const kicker = TOPIC_LABELS[lead.item.topic as Topic] ?? lead.item.topic;
   const column = picks.slice(0, RECOMMEND.columnPicks);
   const overflow = picks.slice(RECOMMEND.columnPicks);
 
   return (
     <>
+      {mixes.length > 1 ? (
+        <div className="mix-bar">
+          <span className="mix-count" aria-live="polite">
+            Mix {current + 1} of {mixes.length}
+          </span>
+          <button type="button" className="mix-refresh" onClick={refresh}>
+            <span aria-hidden="true">{'↻'}</span> Refresh the mix
+          </button>
+        </div>
+      ) : null}
+
       <div className="recs">
         <article
           /* Keyed on the article so a swap remounts the node and the animation runs. */
           key={lead.item.id}
-          className={`lead${lead.item.read ? ' read' : ''}${spun.includes('lead') ? ' swapped' : ''}`}
+          className={`lead${lead.item.read ? ' read' : ''}${swapped(lead.item.id) ? ' swapped' : ''}`}
         >
           <div className="rec-kickers">
-            <span className="kicker">{TOPIC_LABELS[lead.item.topic as Topic] ?? lead.item.topic}</span>
-            <Why rec={lead} />
-            <RotateButton onClick={rotateLead} exhausted={exhausted} />
+            <span className="kicker">{kicker}</span>
+            {/* The fallback reason is the lane's name, which the kicker already says. */}
+            {lead.why === kicker ? null : <Why rec={lead} />}
+            <RotateButton onClick={() => rotate(0)} exhausted={exhausted} />
           </div>
           <h2>
-            <OpenLink id={lead.item.id} url={lead.item.url} read={lead.item.read}>
+            <OpenLink
+              id={lead.item.id}
+              url={lead.item.url}
+              read={lead.item.read}
+              onRead={() => mark(lead.item.id, { read: true })}
+            >
               {lead.item.title}
             </OpenLink>
           </h2>
@@ -99,7 +141,13 @@ export function RotatingRecs({
             </figure>
           ) : null}
           {lead.item.summary ? <p className="standfirst">{lead.item.summary}</p> : null}
-          <ItemActions id={lead.item.id} read={lead.item.read} saved={lead.item.saved} compact />
+          <ItemActions
+            id={lead.item.id}
+            read={lead.item.read}
+            saved={lead.item.saved}
+            compact
+            onChange={(change) => mark(lead.item.id, change)}
+          />
         </article>
 
         <ol className="picks">
@@ -108,9 +156,10 @@ export function RotatingRecs({
               key={rec.item.id}
               rec={rec}
               index={index}
-              spun={spun.includes(String(index))}
+              spun={swapped(rec.item.id)}
               exhausted={exhausted}
-              onRotate={rotatePick}
+              onRotate={rotate}
+              onMark={mark}
             />
           ))}
         </ol>
@@ -120,7 +169,7 @@ export function RotatingRecs({
         <section className="band more-recs">
           <div className="band-head">
             <h2>More for you</h2>
-            <span className="count">The same ranking, continued</span>
+            <span className="count">The same mix, continued</span>
           </div>
           <ol className="picks picks-grid" start={RECOMMEND.columnPicks + 2}>
             {overflow.map((rec, offset) => {
@@ -130,9 +179,10 @@ export function RotatingRecs({
                   key={rec.item.id}
                   rec={rec}
                   index={index}
-                  spun={spun.includes(String(index))}
+                  spun={swapped(rec.item.id)}
                   exhausted={exhausted}
-                  onRotate={rotatePick}
+                  onRotate={rotate}
+                  onMark={mark}
                 />
               );
             })}
@@ -150,12 +200,15 @@ function PickRow({
   spun,
   exhausted,
   onRotate,
+  onMark,
 }: {
   rec: RecView;
   index: number;
   spun: boolean;
   exhausted: boolean;
-  onRotate: (index: number) => void;
+  /** Takes the row's place in the mix, where the lead is 0. */
+  onRotate: (row: number) => void;
+  onMark: (id: string, change: Marks) => void;
 }) {
   return (
     <li
@@ -166,7 +219,12 @@ function PickRow({
       <span className="rank">{index + 2}</span>
       <div className="pick-body">
         <h3>
-          <OpenLink id={rec.item.id} url={rec.item.url} read={rec.item.read}>
+          <OpenLink
+            id={rec.item.id}
+            url={rec.item.url}
+            read={rec.item.read}
+            onRead={() => onMark(rec.item.id, { read: true })}
+          >
             {rec.item.title}
           </OpenLink>
         </h3>
@@ -178,8 +236,13 @@ function PickRow({
         </p>
       </div>
       <div className="pick-actions">
-        <RotateButton onClick={() => onRotate(index)} exhausted={exhausted} />
-        <ItemActions id={rec.item.id} read={rec.item.read} saved={rec.item.saved} />
+        <RotateButton onClick={() => onRotate(index + 1)} exhausted={exhausted} />
+        <ItemActions
+          id={rec.item.id}
+          read={rec.item.read}
+          saved={rec.item.saved}
+          onChange={(change) => onMark(rec.item.id, change)}
+        />
       </div>
     </li>
   );

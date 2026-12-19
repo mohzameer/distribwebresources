@@ -1,7 +1,8 @@
 # Daily engineering news
 
-A personal, single-user news page: **DevOps**, **distributed systems**, **AWS**, and
-**big-company engineering blogs**, gathered twice a day from ~89 free RSS/Atom feeds and
+A personal, single-user news page: **DevOps**, **distributed systems**, **AWS** and
+**big-company engineering blogs**, mixed with **essays**, **science** and **big-picture
+thinking**, gathered twice a day from ~100 free RSS/Atom feeds and
 free no-key APIs. No paid services anywhere — GitHub Actions, Neon's free tier and Vercel
 Hobby.
 
@@ -44,9 +45,9 @@ profile     = weighted centroid of what you saved (x3) and opened (x1)   [Rocchi
 affinity    = cosine(profile, item)
 score       = renderScore x (1 + affinityBoost x affinity x confidence)
 confidence  = min(1, seeds / 25)
-selection   = maximal marginal relevance, lambda 0.72, capped per source and per topic
+selection   = maximal marginal relevance, lambda 0.72, within each flavour
 novelty     = 1 - (share of the item's vector weight on terms the profile knows)
-reserved    = 5 news seats + 3 explore seats of 20, rotating every 12h
+page        = 5 mixes of 20 seats, each seat belonging to a flavour
 ```
 
 Four deliberate choices are worth knowing about:
@@ -62,44 +63,42 @@ Four deliberate choices are worth knowing about:
   near-identical vectors, so picking the first suppresses the rest without any rule
   naming the event.
 - **Every row explains itself.** `Matches kubernetes · ebpf` means the profile matched;
-  `Top of DevOps` means it did not and the row is there on editorial merit. The chip is
+  a plain lane name means it did not and the row is there on editorial merit. The chip is
   never a guess.
 
-### Reserved seats: eight of the twenty are not ranked at all
+### The mix: seats belong to flavours
 
-Merit ranking is where a feedback loop starts. The profile is built only from what you
-clicked, and you can only click what the page showed you, so left alone it closes: the
-ranking narrows, the narrower page produces narrower clicks, and the engine ends up very
-confident about a shrinking slice of the world. Nothing in the arithmetic above can
-notice that happening, because from the inside it looks like relevance improving.
+The page is not one ranking. It is a pattern of twenty seats in which engineering and
+everything else take turns, and articles only compete within their own flavour:
 
-Two things keep it open, and both bypass the ranking entirely:
+| Flavour | Seats | Draws from |
+|---|---|---|
+| `distsys` | 4 | Distributed systems, spread down the page |
+| `engineering` | 2 | DevOps, AWS and engineering blogs, whichever the mix has used least |
+| `explore` | 1 | The strongest engineering article whose vocabulary the profile has *never seen* |
+| `news` | 3 | Hacker News, Lobsters and Slashdot, normally one each |
+| `ideas` | 4 | Aeon, Psyche, Noema, The Marginalian, The Public Domain Review |
+| `science` | 3 | Quanta, Knowable, Undark, The Technium |
+| `progress` | 3 | Works in Progress, Asterisk |
 
-| | |
-|---|---|
-| **News seats** (ranks 3, 7, 11, 15, 19) | The aggregator lane, with Hacker News, Lobsters and Slashdot taking turns. |
-| **Explore seats** (ranks 5, 13, 20) | The strongest articles whose vocabulary the profile has *never seen*. |
+Ranking everything together cannot do this. The keyword rules were written for
+engineering, so a good Raft post scores 10 and the best essay of the month scores 3; the
+essay does not rank badly, it cannot rank at all. The aggregators have the same problem.
+Quotas also break the feedback loop that merit ranking starts: the profile is built only
+from what you clicked, and you can only click what the page showed you.
 
-Both rotate every 12 hours, and every reserved row says so on its chip — `News seat`,
-`New ground · 91%` — because a row that is not there on merit is a different claim, and
-the reader deciding whether to click deserves to know which claim is being made.
+Within a mix no source gets a second row until its flavour has run out of other sources.
+If a flavour runs dry, its seat goes to its nearest relative first, so a shortage of
+science becomes another essay before it becomes another AWS post.
 
-The news quota is not a nicety. Measured over the live window, the best Hacker News item
-scores 3.6, the best Lobsters item 3.0 and the best Slashdot item 1.5, against 6.9 for the
-best item on the page: Slashdot carries a −1 source weight, the community half-life is
-24h, and consumer-tech news matches none of the topic keywords. News does not rank badly
-here, it cannot rank at all, so a quota is the only thing that will ever surface it. The
-*sources* rotate rather than the items, because taking the best community items outright
-would mean Hacker News and Lobsters every single time — Slashdot's ceiling sits below
-their floor. There are five seats and only three aggregators, so the quota round-robins:
-the sources cycle, and each hands over its next story when its turn comes round again.
-Community ends up 5 to 7 rows of the twenty, at ranks 3, 7, 11, 15 and 19.
+**Refresh the mix** deals the next of five complete editions, changing which flavour leads
+each time and sharing no article between them, then comes back round. The rotate button on
+a row swaps just that row, for a spare of the same flavour. All five mixes and the spares
+ship with the page, so neither button makes a request.
 
-The page is twenty rows rather than twelve for the same reason. At twelve, giving the
-aggregators a quarter of the page cost three of the twelve best engineering articles
-their slot; the extra length buys the density to do both. Seven picks sit in the column
-beside the lead — all the room the lead's own height gives — and the rest continue below
-in two columns under *More for you*, one list and one run of ranks throughout.
+The leading flavour and the news and explore seats move on every 12 hours. To change the
+balance, edit `mixes.pattern` in `config/recommend.ts`: its length is the length of the
+page, and neighbours in it are neighbours on screen.
 
 Exploration is gated on **novelty**, not on low affinity — the share of an article's
 vector weight sitting on terms the profile has no weight for at all. Cosine affinity
@@ -110,13 +109,11 @@ profile it saturates — the median item scores 0.93 — and ranking by it surfa
 has the most obscure wording, which is how `v1.33.0-167.2` and *The Utah Teapot* took
 seats in testing. The pool is ranked by editorial score and novelty decides who gets in.
 
-Two smaller rules fall out of the same concern. Every topic is guaranteed one seat
-(`minPerTopic`), because the caps stop a lane dominating but do nothing to stop one
-vanishing. And reserved seats are checked against each other for near-duplicates, because
-skipping the ranking means skipping MMR with it — on the first run Slashdot and Hacker
-News both spent a seat on the same Jensen Huang story, two rows apart.
+News and explore seats are also checked for near-duplicates of anything already in the
+mix, because filling them in rotation order skips MMR — on the first run Slashdot and
+Hacker News both spent a seat on the same Jensen Huang story, two rows apart.
 
-Clicking a reserved row feeds it straight back in: it becomes an ordinary seed, the
+Clicking one of these rows feeds it straight back in: it becomes an ordinary seed, the
 centroid moves, and the subject is in the fold from the next render. That is the whole
 mechanism — the seats exist to manufacture the evidence the profile would otherwise never
 be given.

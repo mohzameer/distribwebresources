@@ -1,3 +1,23 @@
+import type { Topic } from './scoring';
+
+/**
+ * What a seat on the recommended page can hold. `explore` is not a subject: it draws from
+ * the engineering lanes, gated on how unfamiliar the article is.
+ */
+export type Flavour = 'distsys' | 'engineering' | 'ideas' | 'science' | 'progress' | 'news' | 'explore';
+
+/** Which lanes each flavour draws from. */
+export const FLAVOUR_TOPICS: Record<Flavour, readonly Topic[]> = {
+  distsys: ['distsys'],
+  engineering: ['devops', 'aws', 'engblogs'],
+  ideas: ['ideas'],
+  science: ['science'],
+  progress: ['progress'],
+  /** Exactly the three aggregators: Hacker News, Lobsters, Slashdot. */
+  news: ['community'],
+  explore: ['devops', 'distsys', 'aws', 'engblogs'],
+};
+
 /**
  * Every knob of the recommender in one place, in the same spirit as `scoring.ts`.
  *
@@ -59,18 +79,43 @@ export const RECOMMEND = {
    * items while refusing near-duplicates.
    */
   lambda: 0.72,
-  /** MMR is O(pool x picks); the pool is capped so the page stays sub-millisecond. */
+  /** Candidates considered per flavour, strongest first. Keeps the page render cheap. */
   candidatePool: 150,
 
   /**
-   * The lead story plus this many ranked picks.
+   * THE MIX. The page is a set of complete editions, each a lead plus nineteen rows, and
+   * the refresh button steps through them. Every one is drawn in the same render and shipped
+   * with the page, as is one more pattern's worth of spares for the per-row rotate button,
+   * so neither button needs a round trip. The whole point of the ISR cache here is that a
+   * page view touches Postgres zero times, and Neon's free compute auto-suspends when idle:
+   * a server action per click would wake it every time and undo that.
    *
-   * Nineteen rather than eleven because the page was too thin to carry a quota: at
-   * twelve rows, giving the aggregators a quarter of the page meant three of the twelve
-   * best engineering articles losing their slot. A longer page buys the density to do
-   * both. `columnPicks` decides where it breaks over two blocks.
+   * Seats belong to flavours and articles only compete within their own flavour. Ranking
+   * everything together cannot produce a mixed page: the keyword rules were written for
+   * engineering, so a Raft post scores 10 and the best essay of the month scores 3. The
+   * aggregators had the same problem (see `news` below).
    */
-  picks: 19,
+  mixes: {
+    /** No article appears in two mixes, so this is also how deep each flavour is mined. */
+    count: 5,
+    /**
+     * One edition, in reading order. It alternates engineering with everything else, with
+     * distributed systems spread through it rather than bunched. The list is treated as a
+     * loop, because a mix may start anywhere in it, so the last entry must also differ from
+     * the first. Its length is the number of rows on the page.
+     */
+    pattern: [
+      'distsys', 'ideas', 'news', 'science', 'distsys', 'progress', 'engineering', 'ideas',
+      'news', 'science', 'distsys', 'progress', 'explore', 'ideas', 'distsys', 'science',
+      'news', 'ideas', 'engineering', 'progress',
+    ] as const satisfies readonly Flavour[],
+    /**
+     * Which flavour leads. Consecutive mixes take consecutive entries, and the starting
+     * entry moves on every `rotateHours`, so the front page does not always open on the
+     * same subject.
+     */
+    leads: ['distsys', 'ideas', 'engineering', 'science', 'distsys', 'progress'] as const satisfies readonly Flavour[],
+  },
   /**
    * How many picks sit in the narrow column beside the lead. The rest continue below in
    * two columns, because a column long enough to hold nineteen rows leaves most of the
@@ -79,74 +124,29 @@ export const RECOMMEND = {
   columnPicks: 7,
 
   /**
-   * Spare picks, computed in the same render and shipped with the page so the rotate
-   * button can swap a row without a round trip.
-   *
-   * This is why rotation is instant and costs nothing: the whole point of the ISR cache
-   * here is that a page view touches Postgres zero times, and Neon's free compute
-   * auto-suspends when idle. A server action per click would wake it every time and
-   * undo that. The bench refills on the next render.
-   *
-   * Sized against the page: at twenty visible rows, ten spares ran out after rotating
-   * half of them, so it rises with `picks` rather than staying at the count that suited
-   * a twelve-row page.
-   */
-  bench: 16,
-  /**
-   * Diversity caps, enforced during selection rather than after it. Both rise with the
-   * page: holding `maxPerTopic` at 4 across twenty rows plus a ten-deep bench would
-   * leave the later selections unable to fill at all, since five lanes x 4 is thirty
-   * items and the page and bench together want thirty.
+   * Rows one source may hold in a mix. One is always tried first and this is only reached
+   * when a flavour has run out of other sources.
    */
   maxPerSource: 3,
-  maxPerTopic: 7,
-  /**
-   * ...and a floor. Five topics, twenty slots and a cap of seven means three lanes can
-   * legally own the entire page. This guarantees every lane a seat, which is the
-   * difference between a newspaper and a mirror.
-   */
-  minPerTopic: 1,
 
   /**
-   * RESERVED SEATS, and why they have to exist.
+   * NEWS AND EXPLORE, and why they have seats at all.
    *
-   * Everything above ranks by merit, and merit is exactly where a feedback loop starts:
-   * the profile is built only from what you clicked, and you can only click what the
-   * page showed you. Left alone that closes -- the ranking narrows, a narrower page
-   * produces narrower clicks, and the recommender ends up extremely confident about a
-   * shrinking slice of the world. Nothing in the arithmetic above can notice this
-   * happening, because from the inside it looks like improving relevance.
+   * Ranking by merit is where a feedback loop starts: the profile is built only from what
+   * you clicked, and you can only click what the page showed you. Left alone that closes --
+   * the ranking narrows, a narrower page produces narrower clicks, and the recommender ends
+   * up extremely confident about a shrinking slice of the world.
    *
-   * The aggregator lane also cannot win a seat on merit even today. Measured over the
-   * live window: the best Hacker News item scores 3.6, the best Lobsters item 3.0 and
-   * the best Slashdot item 1.5, against 6.9 for the best item on the page. Slashdot
-   * carries a -1 source weight, the community half-life is 24h, and consumer-tech news
-   * matches none of the topic keywords. News does not rank badly here; it cannot rank at
-   * all. A quota is the only thing that will ever put it in front of you.
+   * The aggregator lane also cannot win a seat on merit. Measured over the live window when
+   * this was added: the best Hacker News item scored 3.6, the best Lobsters item 3.0 and
+   * the best Slashdot item 1.5, against 6.9 for the best item on the page.
    */
   news: {
-    /** This lane is exactly the three aggregators: Hacker News, Lobsters, Slashdot. */
-    topic: 'community',
-    /**
-     * Five of twenty rows, up from two of twelve. With only three aggregators this is
-     * more seats than sources, so the quota round-robins: the sources cycle and each one
-     * hands over its next story when its turn comes round again.
-     */
-    slots: 5,
-    /**
-     * Overall ranks on the page; the lead is rank 1. Spread the length of the ranking
-     * rather than parked in a band at the bottom, because a seat nobody scrolls to
-     * gathers no feedback, and feedback is the entire reason the seat exists. Two of
-     * these land in the column beside the lead, so the density is visible before any
-     * scrolling at all.
-     */
-    positions: [3, 7, 11, 15, 19],
     /**
      * The seat also rotates through each source's top few, not just its single best
      * item. Without this, Slashdot's seat showed the same story every time its turn came
-     * round, which is a quota being filled rather than news being read. Deep enough that
-     * a source can fill two seats in one edition and still have somewhere to go when a
-     * story duplicates one already seated.
+     * round, which is a quota being filled rather than news being read. Six is one per mix
+     * plus a spare.
      */
     perSourcePool: 6,
   },
@@ -159,9 +159,6 @@ export const RECOMMEND = {
    * never having been shown.
    */
   explore: {
-    slots: 3,
-    /** Overall ranks, as above. */
-    positions: [5, 13, 20],
     /**
      * Novelty is the share of an article's vector weight sitting on terms the profile
      * has no weight for at all -- "how much of this is about something you have never
@@ -180,16 +177,15 @@ export const RECOMMEND = {
     /** Unfamiliar is no excuse for weak: a seat still needs this share of the best score. */
     minScoreRatio: 0.45,
     /**
-     * Small on purpose. Rotation walks the pool two at a time, so a pool of 20 is ten
-     * epochs -- five days -- before anything repeats, and every one of those twenty is an
-     * article strong enough to have been a contender anyway. A deeper pool just means the
-     * back half of it is filler.
+     * Small on purpose: each rotation starts one further along, and every one of those
+     * twenty is an article strong enough to have been a contender anyway. A deeper pool
+     * just means the back half of it is filler.
      */
     pool: 20,
   },
 
   /**
-   * How often the reserved seats move on.
+   * How often the news and explore seats, and the leading flavour, move on.
    *
    * Without rotation the experiment is static: the same two unfamiliar articles sit
    * there until they age out of the window, and a seat you have already decided against
@@ -207,11 +203,11 @@ export const RECOMMEND = {
   rotateHours: 12,
 
   /**
-   * Reserved seats skip the ranking, and therefore skip maximal marginal relevance along
-   * with it -- so nothing stops two quotas spending their slots on the same story. They
-   * did exactly that on the first run: Slashdot and Hacker News both led with "Jensen
-   * Huang said to have had relationship with executive who reports to him", at ranks 4
-   * and 9 of twelve. Above this cosine a seat moves down to its source's next story.
+   * News and explore seats are filled in rotation order rather than by score, so they skip
+   * maximal marginal relevance -- and nothing else stops two of them spending their slots
+   * on the same story. They did exactly that on the first run, when Slashdot and Hacker
+   * News both carried the same Jensen Huang headline. Above this cosine to anything already
+   * in the mix, a seat moves down to the next story.
    */
   maxSeatSimilarity: 0.35,
 

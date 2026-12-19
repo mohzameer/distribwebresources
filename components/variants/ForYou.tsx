@@ -2,6 +2,7 @@ import { OpenLink } from '../ItemActions';
 import { RotatingRecs } from '../RotatingRecs';
 import { SourceLink } from '../SourceLink';
 import type { ItemView } from '../ItemRow';
+import type { Flavour } from '../../config/recommend';
 
 /** An item plus the one-line reason it is on the page. */
 export type RecView = {
@@ -12,18 +13,21 @@ export type RecView = {
    * that matter are `news` and `explore`: those rows are NOT there on merit, and a reader
    * deciding whether to click deserves to know that before they do.
    */
-  whyKind: 'affinity' | 'similar' | 'editorial' | 'news' | 'explore';
+  whyKind: 'affinity' | 'similar' | 'editorial' | 'wider' | 'news' | 'explore';
 };
 
+/** A row of a mix, with the flavour whose seat it holds so a swap can be like for like. */
+export type SeatView = RecView & { flavour: Flavour };
+
 export type ForYouData = {
-  lead: RecView | null;
-  picks: RecView[];
+  /** Complete editions the refresh button steps through; row 0 of each is its lead. */
+  mixes: SeatView[][];
   /** Spare picks shipped with the page so a row can be rotated without a round trip. */
-  bench: RecView[];
+  bench: SeatView[];
   because: { seedTitle: string; seedUrl: string; seedSaved: boolean; items: RecView[] }[];
   leavingSoon: { item: ItemView; daysLeft: number }[];
-  /** When the reserved seats next change hands, so the page can say so. */
-  rotation: { hours: number; nextLabel: string; news: number; explore: number };
+  /** When the news and explore seats next change hands, so the page can say so. */
+  rotation: { hours: number; nextLabel: string };
   profile: {
     terms: string[];
     seedCount: number;
@@ -93,7 +97,7 @@ function ProfileStrip({ profile }: { profile: ForYouData['profile'] }) {
 }
 
 /**
- * The recommended front page: one lead pick, a ranked column of the rest, then
+ * The recommended front page: a mix of flavours led by one pick, then
  * nearest-neighbour blocks for the articles you kept, then what is about to be deleted.
  *
  * Deliberately NOT lane-shaped. The front page already organizes by topic; this one
@@ -101,13 +105,13 @@ function ProfileStrip({ profile }: { profile: ForYouData['profile'] }) {
  * editorial ranking does not.
  */
 export function ForYou({ data }: { data: ForYouData }) {
-  const { lead, picks, bench, because, leavingSoon, profile, rotation } = data;
+  const { mixes, bench, because, leavingSoon, profile, rotation } = data;
 
   return (
     <>
       <ProfileStrip profile={profile} />
 
-      <RotatingRecs lead={lead} picks={picks} bench={bench} />
+      <RotatingRecs mixes={mixes} bench={bench} />
 
       {because.map((block) => (
         <section className="band" key={block.seedUrl}>
@@ -166,13 +170,14 @@ export function ForYou({ data }: { data: ForYouData }) {
         no third-party API &mdash; the arithmetic runs during this page&rsquo;s render.
       </p>
       <p className="note">
-        {rotation.news} of those slots are held for the aggregators &mdash; Hacker News, Lobsters and
-        Slashdot take turns, because consumer-tech news scores too low to ever win a slot on merit
-        &mdash; and {rotation.explore} go to subjects the profile has no vocabulary for, where the
-        percentage is the share of the article&rsquo;s wording it has never seen before. Both sets
-        change every {rotation.hours} hours, next at {rotation.nextLabel}. They exist so the page can
-        still show you something it has no reason to believe you want: a recommender trained only on
-        what it chose to show you has no way out of its own habits.
+        Engineering and everything else take turns down the page. Each seat belongs to a flavour
+        &mdash; distributed systems, other engineering, essays, science, progress, news &mdash; and
+        articles only compete within their own, because the editorial score was written for
+        engineering and an essay could never win a slot against it. One seat per mix goes to an
+        engineering subject the profile has no vocabulary for, where the percentage is the share of
+        the article&rsquo;s wording it has never seen before. The news and new-ground seats change
+        every {rotation.hours} hours, next at {rotation.nextLabel}. Refreshing the mix deals another
+        full page from the same window, with no repeats until it comes back round.
       </p>
     </>
   );

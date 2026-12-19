@@ -764,11 +764,32 @@ figure img {
    chips on purpose: the honest reading of them is different, and a reader deciding
    whether to click deserves to see which claim is being made. */
 .why-news { color: var(--link); }
+/* Essays, science and progress: names the lane, in the voice of an editorial chip. */
+.why-wider { color: var(--muted); }
 .why-explore {
   color: var(--link); border: 1px solid var(--rule); border-radius: 2px;
   padding: 0 4px;
 }
 .band .story .why { display: block; margin-top: 6px; }
+
+/* Deals the next mix. A bordered button rather than a bare glyph like the per-row one:
+   it replaces the whole page of picks, so it should look like the bigger control. */
+.mix-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-bottom: 14px;
+}
+.mix-count {
+  font-family: var(--font-sans-stack); font-size: 10px; font-weight: 800;
+  letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
+}
+.mix-refresh {
+  font-family: var(--font-sans-stack); font-size: 12.5px; font-weight: 700;
+  color: var(--accent-deep); background: var(--accent-soft);
+  border: 1px solid #ffd9c2; border-radius: var(--radius);
+  padding: 7px 13px; cursor: pointer;
+}
+.mix-refresh:hover { border-color: var(--accent); }
+.mix-refresh:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .recs {
   display: grid; grid-template-columns: 1.45fr 1fr; gap: 0 28px;
@@ -936,10 +957,10 @@ figure img {
   from { opacity: 0; transform: translateY(-6px); }
   to   { opacity: 1; transform: none; }
 }
-.recs .swapped { animation: rec-swap-in 240ms ease-out; }
+.recs .swapped, .more-recs .swapped { animation: rec-swap-in 240ms ease-out; }
 
 @media (prefers-reduced-motion: reduce) {
-  .recs .swapped { animation: none; }
+  .recs .swapped, .more-recs .swapped { animation: none; }
   .picks .rotate { transition: none; }
 }
 

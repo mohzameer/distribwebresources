@@ -85,7 +85,7 @@ export function htmlToText(html: string | null | undefined): string | null {
 export function stripBoilerplate(text: string | null): string | null {
   if (!text) return null;
   const cleaned = text
-    .replace(/\s*The post .{0,200}? appeared first on .{0,80}?\.?\s*$/i, '')
+    .replace(/\s*The post .{0,200}? (?:appeared first|first appeared) on .{0,80}?\.?\s*$/i, '')
     .replace(/\s*(?:\[?(?:Continue reading|Read more|Read the full story|The post)\]?)\s*(?:\u2026|\.\.\.)?\s*$/i, '')
     .replace(/\s*\u2192\s*$/, '')
     .trim();

@@ -1,6 +1,6 @@
-import { ForYou, type ForYouData, type RecView } from './variants/ForYou';
+import { ForYou, type ForYouData, type RecView, type SeatView } from './variants/ForYou';
 import { getWindow, getSaved, getHealth } from '../src/lanes';
-import { recommend, type Pick, type Reason } from '../src/recommend';
+import { recommend, type Pick, type Reason, type SeatedPick } from '../src/recommend';
 import { RECOMMEND } from '../config/recommend';
 import { RETENTION } from '../config/retention';
 import { toView } from '../src/view';
@@ -28,6 +28,10 @@ function toRec(pick: Pick, now: number): RecView {
   return { item: toView(pick.item, now), why: whyText(pick.reason), whyKind: pick.reason.kind };
 }
 
+function toSeat(pick: SeatedPick, now: number): SeatView {
+  return { ...toRec(pick, now), flavour: pick.flavour };
+}
+
 export async function RecommendedView() {
   let items;
   let saved;
@@ -49,9 +53,8 @@ export async function RecommendedView() {
   const recs = recommend(items, saved, now);
 
   const data: ForYouData = {
-    lead: recs.lead ? toRec(recs.lead, now) : null,
-    picks: recs.picks.map((p) => toRec(p, now)),
-    bench: recs.bench.map((p) => toRec(p, now)),
+    mixes: recs.mixes.map((mix) => mix.map((p) => toSeat(p, now))),
+    bench: recs.bench.map((p) => toSeat(p, now)),
     because: recs.because.map((block) => ({
       seedTitle: block.seed.title,
       seedUrl: block.seed.url,
@@ -69,8 +72,6 @@ export async function RecommendedView() {
     rotation: {
       hours: recs.rotation.hours,
       nextLabel: recs.rotation.nextAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
-      news: RECOMMEND.news.slots,
-      explore: RECOMMEND.explore.slots,
     },
     profile: {
       terms: recs.profile.terms,

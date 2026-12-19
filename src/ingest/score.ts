@@ -60,6 +60,7 @@ export function scoreItem(input: {
   let noiseSum = 0;
   let dropReason: string | undefined;
   for (const rule of SCORING.noise) {
+    if (rule.topics && !rule.topics.includes(input.topic)) continue;
     if (rule.drop) {
       if (!rule.re.test(title)) continue;
       dropReason ??= rule.why;
