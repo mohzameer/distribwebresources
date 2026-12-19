@@ -315,6 +315,11 @@ function editorialReason(item: Item): Reason {
   return { kind: 'editorial', label: TOPIC_LABELS[item.topic] ?? item.topic };
 }
 
+/** A magazine's post about itself rather than an article: see the note in the config. */
+function isHousekeeping(item: Item): boolean {
+  return isWider(item.topic) && RECOMMEND.housekeeping.some((re) => re.test(item.title));
+}
+
 /** Every unread article, sorted into the flavour whose seats it may fill. */
 type Pools = Record<Flavour, Entry[]>;
 
@@ -508,7 +513,9 @@ export function recommend(window: Item[], saved: Item[], now = Date.now()): Reco
   const profile = buildProfile(corpus, saved, read);
 
   const seedIds = new Set(profile.vector.size > 0 ? saved.concat(read).map((i) => i.id) : []);
-  const candidates = window.filter((i) => i.readAt === null && i.savedAt === null && !seedIds.has(i.id));
+  const candidates = window.filter(
+    (i) => i.readAt === null && i.savedAt === null && !seedIds.has(i.id) && !isHousekeeping(i),
+  );
 
   const epoch = epochOf(now, RECOMMEND.rotateHours);
 

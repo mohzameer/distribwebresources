@@ -211,6 +211,23 @@ export const RECOMMEND = {
    */
   maxSeatSimilarity: 0.35,
 
+  /**
+   * Posts a magazine makes about itself: issue announcements, gift subscriptions, calls for
+   * pitches, fundraisers, link lists. They are never recommended, but they stay in their own
+   * lanes, because this is a judgement about the front page and not about storage.
+   *
+   * It matters most in a small lane. Two sources feed `progress`, so every post they publish
+   * gets a seat unless something says otherwise. Matched against titles only, and only in the
+   * wider lanes, so each pattern has to be something an essay would not be called.
+   */
+  housekeeping: [
+    /^issue #?\d+\b/i,
+    /^give the gift of\b|\bgift subscriptions?\b/i,
+    /^(?:submit (?:an?|your)|write for us|pitch us|call for (?:submissions|pitches|entries))\b/i,
+    /\bour\b.*\bfundrais(?:er|ing)\b/i,
+    /^weekly links\b/i,
+  ] as readonly RegExp[],
+
   /** "Because you saved X" blocks. */
   because: {
     seeds: 2,

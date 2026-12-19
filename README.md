@@ -91,6 +91,10 @@ Within a mix no source gets a second row until its flavour has run out of other 
 If a flavour runs dry, its seat goes to its nearest relative first, so a shortage of
 science becomes another essay before it becomes another AWS post.
 
+Posts a magazine makes about itself (issue announcements, gift subscriptions, calls for
+pitches, fundraisers, link lists) are never recommended. They stay in their own lanes, and
+the title patterns are `housekeeping` in `config/recommend.ts`.
+
 **Refresh the mix** deals the next of five complete editions, changing which flavour leads
 each time and sharing no article between them, then comes back round. The rotate button on
 a row swaps just that row, for a spare of the same flavour. All five mixes and the spares
