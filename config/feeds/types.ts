@@ -17,7 +17,15 @@ export const FeedSchema = z.object({
   topic: z.enum(TOPICS),
   url: z.string().url(),
   homepage: z.string().url(),
-  kind: z.enum(['feed', 'arxiv', 'hn', 'gh-releases']).default('feed'),
+  kind: z.enum(['feed', 'arxiv', 'hn', 'gh-releases', 'youtube']).default('feed'),
+  /**
+   * Ignore anything this feed published before this moment (ISO 8601). For sources whose
+   * back catalogue is not wanted, such as a YouTube channel added for its new videos only.
+   */
+  since: z
+    .string()
+    .refine((s) => !Number.isNaN(Date.parse(s)), 'must be an ISO 8601 date')
+    .optional(),
   enabled: z.boolean().default(true),
   /** Scopes title-key merging, e.g. a blog and its Medium mirror share a group. */
   sourceGroup: z.string().optional(),
@@ -56,6 +64,31 @@ export function ghReleases(
     homepage: `https://github.com/${repo}/releases`,
     kind: 'gh-releases',
     expectCadenceDays: 60,
+    ...extra,
+  };
+}
+
+/**
+ * A YouTube channel's long-form uploads. The `UULF` playlist is the uploads list without
+ * Shorts or live streams; the channel's own feed mixes all three and does not say which is
+ * which. Either way YouTube serves only the 15 most recent, so a quiet channel is no burden.
+ */
+export function youtube(
+  channelId: string,
+  id: string,
+  name: string,
+  topic: FeedInput['topic'],
+  extra: Partial<FeedInput> = {},
+): FeedInput {
+  if (!/^UC[\w-]{22}$/.test(channelId)) throw new Error(`Not a YouTube channel id: ${channelId}`);
+  return {
+    id: `yt-${id}`,
+    name,
+    topic,
+    url: `https://www.youtube.com/feeds/videos.xml?playlist_id=UULF${channelId.slice(2)}`,
+    homepage: `https://www.youtube.com/channel/${channelId}`,
+    kind: 'youtube',
+    expectCadenceDays: 14,
     ...extra,
   };
 }

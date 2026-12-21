@@ -766,6 +766,11 @@ figure img {
 .why-news { color: var(--link); }
 /* Essays, science and progress: names the lane, in the voice of an editorial chip. */
 .why-wider { color: var(--muted); }
+.vid {
+  font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 600;
+  color: var(--muted); border: 1px solid var(--rule); border-radius: 2px;
+  padding: 0 3px; vertical-align: 1px; white-space: nowrap;
+}
 .why-explore {
   color: var(--link); border: 1px solid var(--rule); border-radius: 2px;
   padding: 0 4px;

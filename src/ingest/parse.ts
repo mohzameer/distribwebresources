@@ -5,6 +5,7 @@ import { SCORING } from '../../config/scoring';
 import { cleanTitle, extractImage, htmlToText, stripBoilerplate, truncate } from './normalize';
 import { urlKeyOf } from './keys';
 import { parseHnJson } from './adapters/hn';
+import { videoDescriptions, videoId, videoSummary } from './adapters/youtube';
 import type { NormalizedItem } from './types';
 
 // The parser is CommonJS; createRequire keeps this file ESM.
@@ -39,6 +40,7 @@ export function parseItems(feed: Feed, body: string): NormalizedItem[] {
 
   const parsed = parseFeed(body);
   const out: NormalizedItem[] = [];
+  const descriptions = feed.kind === 'youtube' ? videoDescriptions(body) : null;
 
   for (const raw of parsed.items) {
     const url = raw.url?.trim();
@@ -49,7 +51,12 @@ export function parseItems(feed: Feed, body: string): NormalizedItem[] {
     const { canonical } = urlKeyOf(url);
 
     // description first (usually a real summary), content as fallback (often the whole post)
-    const summaryText = htmlToText(raw.description) ?? htmlToText(raw.content);
+    const description = descriptions?.get(videoId(url) ?? '');
+    const summaryText = descriptions
+      ? description
+        ? videoSummary(description)
+        : null
+      : htmlToText(raw.description) ?? htmlToText(raw.content);
 
     // For GitHub release feeds the <updated> changes when someone edits old release notes,
     // so prefer `published` and only fall back to `updated`.
@@ -77,7 +84,11 @@ export function parseItems(feed: Feed, body: string): NormalizedItem[] {
   // Anything already past the retention window would be deleted by the very next prune, so
   // there is no point storing it. This is also what tames the archive-shaped feeds: Vercel's
   // atom carries 2135 entries going back years, Temporal 454, Shopify 437.
-  const cutoff = Date.now() - RETENTION.itemTtlDays * 86_400_000;
+  // `since` narrows that further, for a feed added for what it publishes from now on.
+  const cutoff = Math.max(
+    Date.now() - RETENTION.itemTtlDays * 86_400_000,
+    feed.since ? Date.parse(feed.since) : 0,
+  );
   const fresh = out.filter((i) => i.publishedAt.getTime() >= cutoff);
 
   // Backstop for a feed that dumps hundreds of items inside the window.

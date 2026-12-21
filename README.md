@@ -2,8 +2,8 @@
 
 A personal, single-user news page: **DevOps**, **distributed systems**, **AWS** and
 **big-company engineering blogs**, mixed with **essays**, **science** and **big-picture
-thinking**, gathered twice a day from ~100 free RSS/Atom feeds and
-free no-key APIs. No paid services anywhere — GitHub Actions, Neon's free tier and Vercel
+thinking**, gathered twice a day from ~120 free RSS/Atom feeds (some of them science
+and history YouTube channels) and free no-key APIs. No paid services anywhere — GitHub Actions, Neon's free tier and Vercel
 Hobby.
 
 Articles carry a **30-day TTL** and are deleted automatically. Anything you save is kept
@@ -77,8 +77,8 @@ everything else take turns, and articles only compete within their own flavour:
 | `engineering` | 2 | DevOps, AWS and engineering blogs, whichever the mix has used least |
 | `explore` | 1 | The strongest engineering article whose vocabulary the profile has *never seen* |
 | `news` | 3 | Hacker News, Lobsters and Slashdot, normally one each |
-| `ideas` | 4 | Aeon, Psyche, Noema, The Marginalian, The Public Domain Review |
-| `science` | 3 | Quanta, Knowable, Undark, The Technium, Nautilus, The Transmitter, In the Pipeline, Issues in Science and Technology |
+| `ideas` | 4 | Aeon, Psyche, Noema, The Marginalian, The Public Domain Review, and history channels on YouTube |
+| `science` | 3 | Quanta, Knowable, Undark, The Technium, Nautilus, The Transmitter, In the Pipeline, Issues in Science and Technology, and science channels on YouTube |
 | `progress` | 3 | Works in Progress, Asterisk |
 
 Ranking everything together cannot do this. The keyword rules were written for
@@ -281,6 +281,14 @@ Edit `config/feeds/*.ts`; they are zod-validated at load and ids must be unique.
 feed also drops its health row and its *unsaved* items on the next run. `/health`
 distinguishes two different problems: **failing** (no response or no parse) and **stale**
 (returns 200 forever but stopped publishing — High Scalability last posted in March 2024).
+
+**YouTube channels** go in `config/feeds/youtube.ts` as `youtube(channelId, ...)`, which
+uses the channel's long-form uploads playlist, so Shorts and live streams never arrive.
+Take the channel id from the canonical `/channel/UC…` link on the channel's page. Each
+channel has a `since` date and only brings in videos published after it, so adding one
+does not bring in its back catalogue. The summary is the first passage of the video's
+description that is not a sponsor read or a list of links, and video rows are labelled
+**Video**.
 
 Feeds deliberately excluded: Uber (406s non-browser clients — we do not spoof a browser UA
 to defeat a bot check), Figma, ClickHouse, CockroachDB and TigerBeetle (no working feed),

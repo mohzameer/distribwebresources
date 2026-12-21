@@ -2,6 +2,7 @@
 
 import { useOptimistic, useTransition } from 'react';
 import { toggleRead, toggleSaved } from '../app/actions';
+import { isVideo, VideoMark } from './SourceLink';
 
 export type ItemView = {
   id: string;
@@ -49,6 +50,7 @@ export function ItemRow({ item }: { item: ItemView }) {
         </a>
         <div className="item-sub">
           <span className="src">{item.sourceName}</span>
+          {isVideo(item.url) ? <> <VideoMark /></> : null}
           <span className="dot">·</span>
           <span>{item.ageLabel}</span>
           {item.hnUrl ? (
