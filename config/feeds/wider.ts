@@ -20,6 +20,10 @@ export const widerFeeds: FeedInput[] = [
   { id: 'quanta', name: 'Quanta Magazine', topic: 'science', url: 'https://www.quantamagazine.org/feed/', homepage: 'https://www.quantamagazine.org/', expectCadenceDays: 5 },
   { id: 'knowable', name: 'Knowable Magazine', topic: 'science', url: 'https://knowablemagazine.org/rss', homepage: 'https://knowablemagazine.org/', expectCadenceDays: 7 },
   { id: 'undark', name: 'Undark', topic: 'science', url: 'https://undark.org/feed/', homepage: 'https://undark.org/', expectCadenceDays: 14 },
+  { id: 'nautilus', name: 'Nautilus', topic: 'science', url: 'https://nautil.us/feed/', homepage: 'https://nautil.us/', expectCadenceDays: 3, notes: 'The feed holds only the latest 10 posts, mostly short. It reposts Knowable pieces under its own URLs, so ingest cannot merge them; the recommender drops the second copy by title.' },
+  { id: 'transmitter', name: 'The Transmitter', topic: 'science', url: 'https://www.thetransmitter.org/feed/', homepage: 'https://www.thetransmitter.org/', expectCadenceDays: 3, notes: 'Neuroscience. The main feed, because /features/feed/ posts about once a month.' },
+  { id: 'pipeline', name: 'In the Pipeline (Derek Lowe)', topic: 'science', url: 'https://www.science.org/blogs/pipeline/feed', homepage: 'https://www.science.org/blogs/pipeline', expectCadenceDays: 3, notes: 'Drug discovery and chemistry.' },
+  { id: 'issues', name: 'Issues in Science and Technology', topic: 'science', url: 'https://issues.org/feed/', homepage: 'https://issues.org/', expectCadenceDays: 5, notes: 'Science policy essays.' },
   { id: 'technium', name: 'The Technium (Kevin Kelly)', topic: 'science', url: 'https://feedpress.me/TheTechnium', homepage: 'https://kk.org/thetechnium/', expectCadenceDays: 10 },
 
   // --- progress and big-picture thinking ---

@@ -18,6 +18,7 @@ import { SCORING, TOPIC_LABELS, isWider } from '../config/scoring';
 import { FLAVOUR_TOPICS, RECOMMEND, type Flavour } from '../config/recommend';
 import { RETENTION } from '../config/retention';
 import type { Item } from './lanes';
+import { normalizeTitle } from './ingest/normalize';
 
 /** A document as a sparse, L2-normalized TF-IDF vector: stem -> weight. */
 export type Vector = Map<string, number>;
@@ -317,7 +318,41 @@ function editorialReason(item: Item): Reason {
 
 /** A magazine's post about itself rather than an article: see the note in the config. */
 function isHousekeeping(item: Item): boolean {
-  return isWider(item.topic) && RECOMMEND.housekeeping.some((re) => re.test(item.title));
+  return (
+    isWider(item.topic) &&
+    (RECOMMEND.housekeeping.some((re) => re.test(item.title)) ||
+      RECOMMEND.housekeepingUrls.some((re) => re.test(item.url)))
+  );
+}
+
+/**
+ * Articles that repeat a headline published elsewhere first. Magazines syndicate each
+ * other's pieces under their own URLs (Nautilus reposts Knowable), so ingest, which merges
+ * by GUID and URL, keeps both. The earliest copy stays; the rest are hidden, and so is
+ * every copy of something you have already read or saved.
+ */
+function laterCopies(window: Item[], saved: Item[]): Set<string> {
+  const later = new Set<string>();
+  const first = new Map<string, Item>();
+  const done = new Set<string>();
+  for (const item of saved) done.add(normalizeTitle(item.title));
+  for (const item of window) {
+    const key = normalizeTitle(item.title);
+    if (key.length < 12) continue; // too short to be sure it is the same article
+    if (item.readAt !== null || item.savedAt !== null) done.add(key);
+    const seen = first.get(key);
+    if (!seen) first.set(key, item);
+    else if (item.publishedAt < seen.publishedAt) {
+      later.add(seen.id);
+      first.set(key, item);
+    } else later.add(item.id);
+  }
+  for (const item of window) {
+    if (item.readAt === null && item.savedAt === null && done.has(normalizeTitle(item.title))) {
+      later.add(item.id);
+    }
+  }
+  return later;
 }
 
 /** Every unread article, sorted into the flavour whose seats it may fill. */
@@ -513,8 +548,11 @@ export function recommend(window: Item[], saved: Item[], now = Date.now()): Reco
   const profile = buildProfile(corpus, saved, read);
 
   const seedIds = new Set(profile.vector.size > 0 ? saved.concat(read).map((i) => i.id) : []);
+  const copies = laterCopies(window, saved);
   const candidates = window.filter(
-    (i) => i.readAt === null && i.savedAt === null && !seedIds.has(i.id) && !isHousekeeping(i),
+    (i) =>
+      i.readAt === null && i.savedAt === null && !seedIds.has(i.id) && !isHousekeeping(i) &&
+      !copies.has(i.id),
   );
 
   const epoch = epochOf(now, RECOMMEND.rotateHours);

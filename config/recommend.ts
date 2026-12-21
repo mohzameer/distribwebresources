@@ -213,7 +213,7 @@ export const RECOMMEND = {
 
   /**
    * Posts a magazine makes about itself: issue announcements, gift subscriptions, calls for
-   * pitches, fundraisers, link lists. They are never recommended, but they stay in their own
+   * pitches, fundraisers, link lists, event listings. They are never recommended, but they stay in their own
    * lanes, because this is a judgement about the front page and not about storage.
    *
    * It matters most in a small lane. Two sources feed `progress`, so every post they publish
@@ -226,7 +226,13 @@ export const RECOMMEND = {
     /^(?:submit (?:an?|your)|write for us|pitch us|call for (?:submissions|pitches|entries))\b/i,
     /\bour\b.*\bfundrais(?:er|ing)\b/i,
     /^weekly links\b/i,
+    /^event:/i,
   ] as readonly RegExp[],
+  /**
+   * The same, for series whose titles give nothing away. The Transmitter's year-end "Best of"
+   * is a dozen short blurbs titled only with the contributor's name.
+   */
+  housekeepingUrls: [/\/best-of-[\w-]*\d{4}\//i] as readonly RegExp[],
 
   /** "Because you saved X" blocks. */
   because: {

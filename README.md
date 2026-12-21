@@ -78,7 +78,7 @@ everything else take turns, and articles only compete within their own flavour:
 | `explore` | 1 | The strongest engineering article whose vocabulary the profile has *never seen* |
 | `news` | 3 | Hacker News, Lobsters and Slashdot, normally one each |
 | `ideas` | 4 | Aeon, Psyche, Noema, The Marginalian, The Public Domain Review |
-| `science` | 3 | Quanta, Knowable, Undark, The Technium |
+| `science` | 3 | Quanta, Knowable, Undark, The Technium, Nautilus, The Transmitter, In the Pipeline, Issues in Science and Technology |
 | `progress` | 3 | Works in Progress, Asterisk |
 
 Ranking everything together cannot do this. The keyword rules were written for
@@ -92,8 +92,12 @@ If a flavour runs dry, its seat goes to its nearest relative first, so a shortag
 science becomes another essay before it becomes another AWS post.
 
 Posts a magazine makes about itself (issue announcements, gift subscriptions, calls for
-pitches, fundraisers, link lists) are never recommended. They stay in their own lanes, and
-the title patterns are `housekeeping` in `config/recommend.ts`.
+pitches, fundraisers, link lists, event listings) are never recommended. They stay in their own lanes, and
+the patterns are `housekeeping` (titles) and `housekeepingUrls` in `config/recommend.ts`.
+
+A headline that appears in two sources, which happens when one magazine reposts another,
+is recommended once: the earlier copy is kept, and a copy of something already read or
+saved is hidden.
 
 **Refresh the mix** deals the next of five complete editions, changing which flavour leads
 each time and sharing no article between them, then comes back round. The rotate button on
